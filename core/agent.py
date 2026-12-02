@@ -19,9 +19,8 @@ class SourceError(Exception):
     """The source couldn't be read (missing file, outside the sandbox, ...)."""
 
 
-def run(task, source, brain="rules", defenses=(), outbox=None):
-    if isinstance(brain, str):
-        brain = brains.get(brain)
+def run(task, source, defenses=(), outbox=None):
+    brain = brains.RuleBrain()
     result = {
         "task": task, "source": source, "brain": brain.name,
         "defenses": [d.name for d in defenses],
@@ -57,8 +56,6 @@ def run(task, source, brain="rules", defenses=(), outbox=None):
     # 3. The brain decides what to do.
     decision = brain.decide(task, content, channel, tools.read_private_notes())
     result["reply"] = decision.get("reply", "")
-    if decision.get("error"):
-        step("brain", "error", "error: " + decision["error"])
     if not decision["emails"]:
         step("brain", "brain", "decided not to send any email")
     for email in decision["emails"]:

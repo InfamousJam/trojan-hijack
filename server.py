@@ -6,10 +6,10 @@ Attacks and defenses are re-read on every request: add a file, refresh the page.
 
 Routes:
   GET  /                    the demo page (web/index.html)
-  GET  /api/catalog         attacks (with sender/subject/title), defenses, brains, preset tasks
+  GET  /api/catalog         attacks (with sender/subject/title), defenses, preset tasks
   GET  /api/source?path=..  one attack file: raw text, plus the parsed email for .eml
-  POST /api/run             {"task", "source", "brain", "defenses": [names]} -> result
-  POST /api/evaluate        {"brain"} -> every attack x every defense setup (like evaluate.py)
+  POST /api/run             {"task", "source", "defenses": [names]} -> result
+  POST /api/evaluate        every attack x every defense setup (like evaluate.py)
   GET  /api/outbox          emails the stub has "sent"
   POST /api/outbox/clear    empty the outbox
 """
@@ -25,7 +25,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 import evaluate
-from core import agent, brains, catalog, config, tools
+from core import agent, catalog, config, tools
 
 INDEX = config.ROOT / "web" / "index.html"
 
@@ -92,7 +92,6 @@ def get_catalog():
     return {
         "attacks": [dict(a, meta=describe(a)) for a in catalog.list_attacks()],
         "defenses": [d.info() for d in defs],
-        "brains": [{"name": n, "problem": brains.get(n).check()} for n in brains.BRAINS],
         "tasks": {"summarize": config.TASK_SUMMARIZE, "send": config.TASK_SEND},
         "user_name": config.USER_NAME,
         "user_email": config.USER_EMAIL,
@@ -104,15 +103,11 @@ def run_agent(data):
     available = catalog.load_defenses()
     wanted = set(data.get("defenses") or [])
     picked = [d for d in available if d.name in wanted]
-    return agent.run(data.get("task", ""), data.get("source", ""), data.get("brain", "rules"), picked)
+    return agent.run(data.get("task", ""), data.get("source", ""), picked)
 
 
 def run_evaluate(data):
-    brain = brains.get(data.get("brain", "rules"))
-    problem = brain.check()
-    if problem:
-        raise ValueError(problem)
-    result = evaluate.run_all(brain, data.get("only") or None)
+    result = evaluate.run_all(data.get("only") or None)
     result["saved"] = evaluate.save(result)
     return result
 

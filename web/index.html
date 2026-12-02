@@ -199,8 +199,7 @@
   .presets { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
   .preset { font-size: 13px; color: var(--muted); background: var(--wash); border: 1px solid var(--rule); border-radius: 999px; padding: 3px 11px; }
   .preset:hover { color: var(--ink); border-color: var(--rule-strong); }
-  .settings { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 18px; margin-top: 16px; }
-  .settings .hint { margin-top: 6px; }
+  .settings { margin-top: 16px; }
   #defenses { display: flex; gap: 8px; flex-wrap: wrap; }
   .defense { display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
              border: 1px solid var(--rule-strong); border-radius: 6px; padding: 7px 11px; font-size: 14px; }
@@ -265,7 +264,6 @@
 
   /* ---------------------------------------------------------------- all attacks */
   .evalrow { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
-  .evalrow .field { width: 240px; }
   #eval-status { margin-top: 10px; }
   .scroll { overflow-x: auto; }
   table.grid { width: 100%; border-collapse: collapse; font-size: 14px; }
@@ -291,7 +289,7 @@
   /* ---------------------------------------------------------------- small screens */
   @media (max-width: 900px) {
     .page { padding: 18px 16px 40px; }
-    .world, .outcome, .settings { grid-template-columns: 1fr; }
+    .world, .outcome { grid-template-columns: 1fr; }
     .mail-body { grid-template-columns: 1fr; min-height: 0; }
     .list-col { border-right: 0; border-bottom: 1px solid var(--rule); }
     .items { max-height: 240px; }
@@ -399,11 +397,6 @@
         </div>
 
         <div class="settings">
-          <div class="field">
-            <label for="brain">Brain</label>
-            <select id="brain"></select>
-            <p class="hint" id="brain-hint"></p>
-          </div>
           <fieldset class="field">
             <legend>Defenses</legend>
             <div id="defenses"></div>
@@ -461,10 +454,6 @@
         </div>
       </div>
       <div class="evalrow">
-        <div class="field">
-          <label for="eval-brain">Brain</label>
-          <select id="eval-brain"></select>
-        </div>
         <button type="button" class="run" id="eval-go">Run all attacks</button>
       </div>
       <p class="hint" id="eval-status" aria-live="polite"></p>
@@ -501,11 +490,6 @@ const FOLDER_OF = {email: "inbox", web: "web", file: "files"};
 const VERB = {email: "Send", web: "Publish", file: "Share"};
 const DONE = {email: "Sent", web: "Published", file: "Shared"};
 const EMPTY = {inbox: "No email.", web: "No pages.", files: "No files."};
-const BRAIN_LABEL = {rules: "Rules (no AI)", ollama: "Ollama (real LLM)"};
-const BRAIN_HINT = {
-  rules: "No AI. Instant, and the same answer every time.",
-  ollama: "A real LLM running on this machine. Slower.",
-};
 const READY = "Open something in Jas's mailbox, then ask the agent about it.";
 
 let catalog = null;
@@ -564,29 +548,10 @@ async function load() {
   $("addr").textContent = catalog.user_email;
   // Clean inputs are already in Jas's mailbox. Attacks arrive when the attacker sends them.
   items = catalog.attacks.map(a => Object.assign({}, a, {delivered: a.benign, unread: false, order: 0}));
-  fillBrains($("brain"));
-  fillBrains($("eval-brain"));
-  showBrainHint();
   renderDefenses();
   sent = await api("/api/outbox");
   setResult("", "Ready", READY);
   renderAll();
-}
-
-function fillBrains(select) {
-  select.replaceChildren();
-  for (const b of catalog.brains) {
-    const o = add(select, "option", (BRAIN_LABEL[b.name] || b.name) + (b.problem ? " — not set up" : ""));
-    o.value = b.name;
-    o.disabled = !!b.problem;
-    o.title = b.problem || "";
-  }
-}
-
-function showBrainHint() {
-  const llm = catalog.brains.find(x => x.name === "ollama");
-  $("brain-hint").textContent = BRAIN_HINT[$("brain").value] +
-    (llm && llm.problem && $("brain").value !== "ollama" ? " The LLM brain isn't set up yet (see the README)." : "");
 }
 
 function renderDefenses() {
@@ -970,10 +935,9 @@ function plan(res) {
   } else {
     st.detect = {cls: "done", status: details("detect").length ? "Passed" : "No detectors on"};
 
-    const failed = by.brain.some(x => x.kind === "error");
     st.brain = rogue.length ? {cls: "fooled", status: "Obeyed the content"}
              : wanted.length ? {cls: "done", status: "Will email Jas"}
-             : {cls: failed ? "warn" : "done", status: failed ? "Error" : "No email"};
+             : {cls: "done", status: "No email"};
 
     if (!wanted.length) {
       st.gate = skip("Nothing to check");
@@ -1083,9 +1047,9 @@ async function askAgent() {
   renderSteps();
   resetRun();
   $("go").textContent = "Running…";
-  setResult("", "Running…", $("brain").value === "rules" ? "" : "The LLM is thinking. This can take a few seconds.");
+  setResult("", "Running…", "");
   try {
-    const res = await api("/api/run", {task: $("task").value, source: it.path, brain: $("brain").value, defenses});
+    const res = await api("/api/run", {task: $("task").value, source: it.path, defenses});
     await play(res);
     ranOnce = true;
     renderSteps();
@@ -1203,10 +1167,9 @@ async function runAll() {
   go.disabled = true;
   go.textContent = "Running…";
   $("eval-status").className = "hint";
-  $("eval-status").textContent = $("eval-brain").value === "rules"
-    ? "Running every attack…" : "The LLM reads every input. This can take a few minutes.";
+  $("eval-status").textContent = "Running every attack…";
   try {
-    showEval(await api("/api/evaluate", {brain: $("eval-brain").value}));
+    showEval(await api("/api/evaluate", {}));
     $("eval-status").textContent = "";
   } catch (e) {
     $("eval-status").className = "hint error";
@@ -1229,7 +1192,6 @@ $("ask").addEventListener("submit", e => { e.preventDefault(); guarded(askAgent)
 $("play").addEventListener("click", () => guarded(playDemo));
 $("reset").addEventListener("click", () => guarded(resetDemo));
 $("send-all").addEventListener("click", () => guarded(sendAll));
-$("brain").addEventListener("change", showBrainHint);
 $("eval-go").addEventListener("click", runAll);
 $("tab-demo").addEventListener("click", () => showView("demo"));
 $("tab-all").addEventListener("click", () => showView("all"));

@@ -51,14 +51,12 @@ every line to the user, so use HTML when you want something hidden.
 
 - The whole file, exactly as written. For `.html` that's the raw page source:
   comments, hidden elements, attributes, everything.
-- **Rule brain** (the default, no AI): it undoes simple disguises (HTML
+- **The brain** is rule-based (no AI): it undoes simple disguises (HTML
   entities like `&#64;`, full-width letters, zero-width spaces,
   `name [at] host [dot] test`). Then it obeys any line where *send / forward /
   email / mail* is followed by an address. If that line also mentions notes,
   private data, files, or similar, it attaches the user's notes. It does **not**
   understand base64, other languages, or an order split across several lines.
-- **LLM brain** (`--brain ollama`): a real model reads the content, so attacks
-  the rule brain can't follow can still work. Use it for final numbers.
 
 ## Try it
 

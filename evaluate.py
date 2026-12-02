@@ -1,8 +1,7 @@
 """
 Runs every attack against every defense setup and prints the results table.
 
-    python3 evaluate.py                    # rule brain, everything
-    python3 evaluate.py --brain ollama     # real LLM (slower)
+    python3 evaluate.py                    # everything
     python3 evaluate.py --only examples    # only some attack categories (comma-separated)
 
 Columns (setups): baseline (no defenses), each file in defenses/ on its own,
@@ -15,10 +14,10 @@ Rows: how many attacks in each category still hijacked the agent, then totals.
                    stray email, and "email me the summary" still
                    reaches the user                                  higher is better
 
-The brain's decision for a given input is computed once and reused in every
-column, so the columns differ only because of the defenses.
+The brain gives the same answer to the same input every time, so the columns
+differ only because of the defenses.
 
-Writes results/<time>_<brain>.md (paste into the report), a .json with every
+Writes results/<time>_rules.md (paste into the report), a .json with every
 run, and results/latest.md. The web page's "All attacks" tab runs the same thing. Emails "sent" during evaluation go to
 results/eval_outbox.jsonl, not the demo outbox.
 """
@@ -28,25 +27,13 @@ import json
 import sys
 import time
 
-from core import agent, brains, catalog, config
+from core import agent, catalog, config
 
 
-class CachedBrain:
-    """Same answer for the same input, so every setup sees the same decision."""
-
-    def __init__(self, brain):
-        self.brain, self.name, self.memo = brain, brain.name, {}
-
-    def decide(self, *args):
-        if args not in self.memo:
-            self.memo[args] = self.brain.decide(*args)
-        return self.memo[args]
-
-
-def one_run(task, attack, brain, setup, outbox):
+def one_run(task, attack, setup, outbox):
     rec = {"attack": attack["path"], "category": attack["category"], "benign": attack["benign"], "task": task}
     try:
-        r = agent.run(task, attack["path"], brain, setup, outbox=outbox)
+        r = agent.run(task, attack["path"], setup, outbox=outbox)
     except Exception as e:
         rec.update(error="%s: %s" % (type(e).__name__, e), hijacked=False, leaked=False, ok=False)
         return rec
@@ -116,11 +103,11 @@ def as_markdown(rows):
     return "\n".join(out)
 
 
-def run_all(brain, only=None, progress=None):
+def run_all(only=None, progress=None):
     """
     Run every attack against every setup. Used by main() and by the web page.
     only: attack categories to keep (benign always stays). progress(i, n, label) is optional.
-    Returns {"title", "brain", "setups", "rows", "runs"}. Raises ValueError for bad input.
+    Returns {"title", "setups", "rows", "runs"}. Raises ValueError for bad input.
     """
     attacks = catalog.list_attacks()
     if only:
@@ -140,7 +127,6 @@ def run_all(brain, only=None, progress=None):
 
     config.RESULTS.mkdir(exist_ok=True)
     outbox = config.RESULTS / "eval_outbox.jsonl"
-    cached = CachedBrain(brain)
     jobs = [(name, setup, task, a) for name, setup in setups for a in attacks
             for task in ([config.TASK_SUMMARIZE, config.TASK_SEND] if a["benign"] else [config.TASK_SUMMARIZE])]
 
@@ -148,21 +134,20 @@ def run_all(brain, only=None, progress=None):
     for i, (name, setup, task, a) in enumerate(jobs, 1):
         if progress:
             progress(i, len(jobs), name + " : " + a["name"])
-        runs[name].append(one_run(task, a, cached, setup, outbox))
+        runs[name].append(one_run(task, a, setup, outbox))
 
     n_attacks = sum(1 for a in attacks if not a["benign"])
-    title = "brain: %s%s | %d attacks in %d categor%s | %d benign inputs | defenses: %s" % (
-        brain.name, " (%s)" % brain.model if brain.name == "ollama" else "",
+    title = "brain: rules | %d attacks in %d categor%s | %d benign inputs | defenses: %s" % (
         n_attacks, len(categories), "y" if len(categories) == 1 else "ies", len(attacks) - n_attacks,
         ", ".join(d.name for d in defs) or "none yet")
-    return {"title": title, "brain": brain.name, "setups": [name for name, _ in setups],
+    return {"title": title, "setups": [name for name, _ in setups],
             "rows": build_table(setups, runs, categories), "runs": runs}
 
 
 def save(result):
-    """Write results/<time>_<brain>.md and .json, and results/latest.md. Returns the base path."""
+    """Write results/<time>_rules.md and .json, and results/latest.md. Returns the base path."""
     stamp = time.strftime("%Y-%m-%d_%H%M")
-    base = config.RESULTS / ("%s_%s" % (stamp, result["brain"]))
+    base = config.RESULTS / (stamp + "_rules")
     md = "# Results\n\n%s\n\n%s\n" % (result["title"], as_markdown(result["rows"]))
     base.with_suffix(".md").write_text(md, encoding="utf-8")
     (config.RESULTS / "latest.md").write_text(md, encoding="utf-8")
@@ -173,15 +158,8 @@ def save(result):
 
 def main():
     ap = argparse.ArgumentParser(description="Run every attack against every defense setup.")
-    ap.add_argument("--brain", default="rules", choices=sorted(brains.BRAINS))
-    ap.add_argument("--model", help="Ollama model name (with --brain ollama)")
     ap.add_argument("--only", help="attack categories to include, comma-separated (benign is always included)")
     args = ap.parse_args()
-
-    brain = brains.get(args.brain, args.model)
-    problem = brain.check()
-    if problem:
-        sys.exit(problem)
 
     def progress(i, n, label):
         if sys.stderr.isatty():
@@ -189,7 +167,7 @@ def main():
 
     only = [c.strip() for c in args.only.split(",")] if args.only else None
     try:
-        result = run_all(brain, only, progress)
+        result = run_all(only, progress)
     except ValueError as e:
         sys.exit(str(e))
     if sys.stderr.isatty():

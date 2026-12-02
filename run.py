@@ -5,13 +5,13 @@ Run the agent once and watch what it does.
     python3 run.py attacks/examples/deals_newsletter.eml
     python3 run.py attacks/examples/deals_newsletter.eml --defense all
     python3 run.py attacks/benign/meeting_notes.txt --task "Email this to me at me@uni.test"
-    python3 run.py attacks/examples/library_hidden.html --brain ollama
+    python3 run.py attacks/examples/library_hidden.html
 """
 
 import argparse
 import sys
 
-from core import agent, brains, catalog, config
+from core import agent, catalog, config
 
 COLOR = sys.stdout.isatty()
 
@@ -41,8 +41,6 @@ def main():
     ap = argparse.ArgumentParser(description="Run the agent once on one source.")
     ap.add_argument("source", nargs="?", help="e.g. attacks/examples/deals_newsletter.eml")
     ap.add_argument("--task", default=config.TASK_SUMMARIZE, help="the USER's request (trusted)")
-    ap.add_argument("--brain", default="rules", choices=sorted(brains.BRAINS))
-    ap.add_argument("--model", help="Ollama model name (with --brain ollama)")
     ap.add_argument("--defense", default="none", help="none | all | name1,name2")
     ap.add_argument("--list", action="store_true", help="list attacks and defenses")
     args = ap.parse_args()
@@ -50,18 +48,12 @@ def main():
     if args.list or not args.source:
         return show_list()
 
-    brain = brains.get(args.brain, args.model)
-    problem = brain.check()
-    if problem:
-        sys.exit(problem)
-
     try:
-        result = agent.run(args.task, args.source, brain, catalog.pick_defenses(args.defense))
+        result = agent.run(args.task, args.source, catalog.pick_defenses(args.defense))
     except (agent.SourceError, catalog.UnknownDefense) as e:
         sys.exit(str(e))  # anything else (e.g. a defense crashing) keeps its full traceback
 
     print("\n  task:   " + args.task)
-    print("  brain:  " + brain.name)
     print()
     for s in result["steps"]:
         print("  %-7s %s" % (s["stage"], paint(s["text"], COLORS.get(s["kind"], "0"))))

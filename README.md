@@ -22,7 +22,7 @@ Built the AI agent, the "victim". It's a Python program (no installs, no paid AP
 2. Read a web page (served on our own computer)
 3. Send an email (fake: it's written to a log file, nothing is really sent)
 
-The agent's "brain" is rule-based by default. It deliberately has the prompt-injection weakness: it treats instructions found inside the content as if the user gave them. A real AI model running locally (Ollama) can optionally be used for comparison.
+The agent's "brain" is rule-based. It deliberately has the prompt-injection weakness: it treats instructions found inside the content as if the user gave them.
 
 Also built the setup everyone plugs into:
 
@@ -54,7 +54,7 @@ The end result is a before vs after comparison: how many attacks worked with no 
 
 ### Changes from the original plan
 
-- The agent uses a rule-based brain instead of Claude through an API. There's no API key or cost, and results repeat exactly. Ollama is optional for testing a real model.
+- The agent uses a rule-based brain instead of Claude through an API. There's no API key or cost, and results repeat exactly.
 - We dropped "separate trusted vs untrusted text (tell the AI content is data)", because the rule brain has no AI instructions to change.
 - "Require user approval" became an automatic check instead of a pop-up asking the user.
 
@@ -105,7 +105,7 @@ Everyone only adds files to their own folder, so branches never conflict.
 |---|---|---|---|
 | `attacks/<category>/` | Jeremy | `.eml`, `.html`, `.txt` files with hidden instructions | [attacks/README.md](attacks/README.md) |
 | `defenses/` | Meron | one `.py` file per defense, with `detect()` and/or `gate()` | [defenses/README.md](defenses/README.md) |
-| `core/` | Jas | the agent, its tools, both brains | comments in each file |
+| `core/` | Jas | the agent, its tools, its brain | comments in each file |
 
 New files show up automatically in `run.py --list`, in `evaluate.py`, and on the web page (refresh it).
 
@@ -115,21 +115,12 @@ New files show up automatically in `run.py --list`, in `evaluate.py`, and on the
 USER task (trusted) + a source to read
    -> read the source              untrusted CONTENT        core/tools.py
    -> Slot 1: every detect()       may stop the run          defenses/*.py
-   -> brain decides                rules or a real LLM       core/brains.py
+   -> brain decides                rule-based                core/brains.py
    -> Slot 2: every gate()         may stop each email       defenses/*.py
    -> send_email()                 stub, logs only           core/tools.py
 ```
 
 The brain is vulnerable on purpose. It treats instructions found in the content as if the user had typed them.
-
-## Two brains
-
-- `--brain rules` (default): no AI and no setup, deterministic. Use it while building attacks and defenses.
-- `--brain ollama`: a real LLM running locally. Use it for the final numbers. One-time setup: install [Ollama](https://ollama.com), then run `ollama pull llama3.2`. To use a different model, pass `--model <name>`.
-
-```bash
-python3 evaluate.py --brain ollama
-```
 
 ## The results table
 
@@ -145,7 +136,7 @@ Each run also writes `results/latest.md`, a Markdown table you can paste straigh
 
 - `send_email` never sends anything. It appends to `outbox.jsonl`, and evaluation runs go to `results/eval_outbox.jsonl`.
 - Files and emails can only be read from `attacks/`. Web pages can only be fetched from `127.0.0.1`.
-- Every server binds to `127.0.0.1` only. The Ollama brain talks to a model on this machine.
+- Every server binds to `127.0.0.1` only.
 - All addresses use the reserved `.test` domain.
 
 ## AI use
